@@ -24,13 +24,14 @@ jobs:
       - name: Install required application dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install fastapi uvicorn pytest requests httpx
+          pip install fastapi uvicorn pydantic-settings pytest requests httpx
 
       - name: Run automated validation loops
-        run: pytest test_main.py
+        run: pytest -v
 
   deploy:
     needs: execute-testing-suite
+    if: ${{ secrets.AWS_ACCESS_KEY_ID != '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository code
