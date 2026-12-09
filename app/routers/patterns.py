@@ -1,46 +1,139 @@
-from fastapi import APIRouter, HTTPException, status
+"""Protected Pattern HTTP endpoints and OpenAPI responses."""
+
 from typing import List
-from app.database import db_patterns, pattern_id_counter
-from app.schemas.pattern import PatternCreate, PatternUpdate, PatternResponse
+from fastapi import APIRouter, Depends, Request, status
+
+from app.auth.dependencies import (
+    ADMIN_RESPONSES,
+    AUTHENTICATED_RESPONSES,
+    AdminUser,
+    CurrentUser,
+)
+from app.core.exceptions import ResourceNotFoundError
+from app.schemas.problem_details import (
+    CONFLICT_PROBLEM_RESPONSE,
+    PATTERN_NOT_FOUND_RESPONSE,
+    VALIDATION_PROBLEM_RESPONSE,
+)
+from app.schemas.schemas import (
+    PatternCreate,
+    PatternResponse,
+    PatternUpdate,
+    ShoppingListResponse,
+)
+from app.services.pattern_service import PatternServiceABC
+
+router = APIRouter()
 
 
-# Adjusted tag to match lowercase "patterns" defined in your app/main.py metadata
-router = APIRouter(prefix="/patterns", tags=["patterns"])
+def get_pattern_service(request: Request) -> PatternServiceABC:
+    return request.app.state.pattern_service
+
 
 @router.post(
-    "", 
-    response_model=PatternResponse, 
-    status_code=status.HTTP_201_CREATED, 
+    "",
+    response_model=PatternResponse,
+    status_code=status.HTTP_201_CREATED,
     summary="Catalog a Pattern",
-    description="Defensively verifies structural constraints and catalogs a new cross-stitch design pattern chart entry.",
     responses={
-        status.HTTP_409_CONFLICT: {"description": "A pattern chart matching this title and designer is already registered."}
-    }
+        **ADMIN_RESPONSES,
+        409: CONFLICT_PROBLEM_RESPONSE,
+        422: VALIDATION_PROBLEM_RESPONSE,
+    },
 )
-def create_pattern(pattern_in: PatternCreate):
-    global pattern_id_counter
-    
-    # Enforce database uniqueness constraints via an explicit 409 Conflict
-    for p in db_patterns.values():
-        if p["title"] == pattern_in.title and p["designer"] == pattern_in.designer:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="A pattern chart matching this title and designer is already registered in your stash portfolio."
-            )
-            
-    new_id = pattern_id_counter
-    pattern_data = pattern_in.model_dump()
-    pattern_data["id"] = new_id
-    
-    db_patterns[new_id] = pattern_data
-    pattern_id_counter += 1
-    return pattern_data
+def create_pattern(
+    pattern_in: PatternCreate,
+    _admin_user: AdminUser,
+    service: PatternServiceABC = Depends(get_pattern_service),
+):
+    return service.create(pattern_in)
+
 
 @router.get(
-    "", 
-    response_model=List[PatternResponse], 
+    "",
+    response_model=List[PatternResponse],
     summary="List All Patterns",
-    description="Fetches a structural array containing every cross-stitch chart inside your active portfolio catalog database."
+    responses=AUTHENTICATED_RESPONSES,
 )
-def get_all_patterns():
-    return list(db_patterns.values())
+def get_all_patterns(
+    _current_user: CurrentUser,
+    service: PatternServiceABC = Depends(get_pattern_service),
+):
+    return service.get_all()
+
+
+@router.get(
+    "/{pattern_id}",
+    response_model=PatternResponse,
+    summary="Get Pattern by ID",
+    responses={
+        **AUTHENTICATED_RESPONSES,
+        404: PATTERN_NOT_FOUND_RESPONSE,
+        422: VALIDATION_PROBLEM_RESPONSE,
+    },
+)
+def get_pattern(
+    pattern_id: int,
+    _current_user: CurrentUser,
+    service: PatternServiceABC = Depends(get_pattern_service),
+):
+    pattern = service.get_by_id(pattern_id)
+    if not pattern:
+        raise ResourceNotFoundError(f"Pattern with ID {pattern_id} was not found.")
+    return pattern
+
+
+@router.get(
+    "/{pattern_id}/shopping-list",
+    response_model=ShoppingListResponse,
+    summary="Check Needed vs. Leftover Floss",
+    responses={
+        **AUTHENTICATED_RESPONSES,
+        404: PATTERN_NOT_FOUND_RESPONSE,
+        422: VALIDATION_PROBLEM_RESPONSE,
+    },
+)
+def get_pattern_shopping_list(
+    pattern_id: int,
+    _current_user: CurrentUser,
+    service: PatternServiceABC = Depends(get_pattern_service),
+):
+    return service.get_shopping_list(pattern_id)
+
+
+@router.put(
+    "/{pattern_id}",
+    response_model=PatternResponse,
+    summary="Update a Pattern",
+    responses={
+        **ADMIN_RESPONSES,
+        404: PATTERN_NOT_FOUND_RESPONSE,
+        409: CONFLICT_PROBLEM_RESPONSE,
+        422: VALIDATION_PROBLEM_RESPONSE,
+    },
+)
+def update_pattern(
+    pattern_id: int,
+    pattern_in: PatternUpdate,
+    _admin_user: AdminUser,
+    service: PatternServiceABC = Depends(get_pattern_service),
+):
+    return service.update(pattern_id, pattern_in)
+
+
+@router.delete(
+    "/{pattern_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a Pattern",
+    responses={
+        **ADMIN_RESPONSES,
+        404: PATTERN_NOT_FOUND_RESPONSE,
+        422: VALIDATION_PROBLEM_RESPONSE,
+    },
+)
+def delete_pattern(
+    pattern_id: int,
+    _admin_user: AdminUser,
+    service: PatternServiceABC = Depends(get_pattern_service),
+):
+    service.delete(pattern_id)
