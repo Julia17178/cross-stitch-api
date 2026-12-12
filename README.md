@@ -1,4 +1,6 @@
 # Cross-Stitch Catalog API
+![Cross-Stitch API Automation Pipeline](https://github.com/Julia17178/cross-stitch-api/actions/workflows/ci.yml/badge.svg)
+
 
 A REST API built with FastAPI for cross-stitch hobbyists and pattern designers to organize cross-stitch charts, track leftover DMC thread, and automatically generate a thread shopping list for any pattern.
 
