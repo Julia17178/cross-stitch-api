@@ -24,7 +24,7 @@ jobs:
       - name: Install required application dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install fastapi uvicorn pydantic-settings pytest requests httpx
+          pip install fastapi uvicorn pydantic-settings pytest requests httpx openapi-spec-validator
 
       - name: Run automated validation loops
         run: pytest -v
