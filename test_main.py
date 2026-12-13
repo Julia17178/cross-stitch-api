@@ -3,28 +3,16 @@ import pytest
 from fastapi.testclient import TestClient
 from app.main import app, init_app_state
 
-# Initialize the programmatic FastAPI testing client execution engine
 client = TestClient(app)
 ADMIN_HEADERS = {"Authorization": "Bearer admin-demo-token"}
 
 
-# TEST DOUBLE JUSTIFICATION (Rubric Requirement):
-# This test suite utilizes an in-memory service state (`init_app_state`) as a
-# test double instead of connecting to a live, external production database.
-# This isolates the unit tests and ensures rapid, side-effect-free execution loops.
-
-
 @pytest.fixture(autouse=True)
 def clear_mock_database():
-    """Clears the mock in-memory state before every test run execution loop."""
     init_app_state(app)
 
 
 def test_create_valid_pattern_success():
-    """
-    Test 1 (EP - Valid Partition): Checks that a standard pattern with perfectly
-    valid title, designer, and structural integers successfully saves.
-    """
     payload = {
         "title": "Starry Night",
         "designer": "Dimensions",
@@ -38,12 +26,8 @@ def test_create_valid_pattern_success():
 
 
 def test_create_pattern_minimum_boundary_title():
-    """
-    Test 2 (BVA - Minimum Boundary): Verifies that a pattern with a single-character
-    title (the absolute minimum allowable min_length=1 constraint) passes successfully.
-    """
     payload = {
-        "title": "A",  # Boundary condition: exact lower limit string
+        "title": "A",
         "designer": "DMC",
         "fabric_count": 16,
         "grid_width": 50,
@@ -54,26 +38,18 @@ def test_create_pattern_minimum_boundary_title():
 
 
 def test_create_pattern_invalid_empty_title():
-    """
-    Test 3 (BVA - Out-of-Bounds Boundary): Verifies that passing an empty string
-    for the title fails validation because it drops below the min_length=1 boundary rule.
-    """
     payload = {
-        "title": "",  # Invalid boundary violation condition
+        "title": "",
         "designer": "Classic Stitches",
         "fabric_count": 14,
         "grid_width": 100,
         "grid_height": 100,
     }
     response = client.post("/patterns", json=payload, headers=ADMIN_HEADERS)
-    assert response.status_code == 422  # Unprocessable Entity error
+    assert response.status_code == 422
 
 
 def test_create_duplicate_pattern_conflict():
-    """
-    Test 4 (EP - Invalid Partition): Checks that trying to catalog an identical
-    pattern title and designer pairing returns a clean 409 Conflict error header.
-    """
     payload = {
         "title": "Autumn Foliage",
         "designer": "Mirabilia",
@@ -81,53 +57,39 @@ def test_create_duplicate_pattern_conflict():
         "grid_width": 180,
         "grid_height": 220,
     }
-    # Initial cataloging creation execution loop succeeds
     response1 = client.post("/patterns", json=payload, headers=ADMIN_HEADERS)
     assert response1.status_code == 201
 
-    # Secondary invocation triggers database level uniqueness constraint mismatch
     response2 = client.post("/patterns", json=payload, headers=ADMIN_HEADERS)
     assert response2.status_code == 409
     assert "already registered" in response2.json()["detail"]
 
 
 def test_create_pattern_invalid_negative_fabric_count():
-    """
-    Test 5 (EP - Invalid Partition): Verifies that passing a negative integer
-    for the fabric_count fails validation because it represents an impossible physical fabric.
-    """
     payload = {
         "title": "Midnight Cats",
         "designer": "Stitch Wizards",
-        "fabric_count": -14,  # Invalid partition: negative measurement
+        "fabric_count": -14,
         "grid_width": 120,
         "grid_height": 120,
     }
     response = client.post("/patterns", json=payload, headers=ADMIN_HEADERS)
-    assert response.status_code == 422  # Unprocessable Entity error
+    assert response.status_code == 422
 
 
 def test_create_pattern_boundary_zero_fabric_count():
-    """
-    Test 6 (BVA - Out-of-Bounds Boundary): Verifies that a fabric_count of exactly 0
-    fails validation, as 0 is the absolute lower limit boundary violation.
-    """
     payload = {
         "title": "Summer Meadow",
         "designer": "DMC Labs",
-        "fabric_count": 0,  # Boundary condition: exact invalid lower limit
+        "fabric_count": 0,
         "grid_width": 150,
         "grid_height": 150,
     }
     response = client.post("/patterns", json=payload, headers=ADMIN_HEADERS)
-    assert response.status_code == 422  # Unprocessable Entity error
+    assert response.status_code == 422
 
 
 def test_create_pattern_with_valid_colors():
-    """
-    Cycle 1 (EP - Valid Partition): Checks that a pattern containing a standard list
-    of 5 valid color strings successfully catalogs with a 201 status code.
-    """
     payload = {
         "title": "Enchanted Forest",
         "designer": "Barbara Ana",
@@ -143,11 +105,7 @@ def test_create_pattern_with_valid_colors():
 
 
 def test_create_pattern_maximum_boundary_colors():
-    """
-    Cycle 2 (BVA - Maximum Boundary): Verifies that a pattern containing exactly
-    20 colors (the maximum allowable limit constraint rule) passes successfully.
-    """
-    twenty_colors = [f"DMC Color {i}" for i in range(1, 21)]  # Generates 20 items
+    twenty_colors = [f"DMC Color {i}" for i in range(1, 21)]
     payload = {
         "title": "Massive Masterpiece",
         "designer": "Long Dog Sampler",
@@ -162,11 +120,7 @@ def test_create_pattern_maximum_boundary_colors():
 
 
 def test_create_pattern_invalid_max_colors_violation():
-    """
-    Cycle 3 (BVA - Out-of-Bounds): Verifies that trying to add a pattern with 21 colors
-    violates our maximum limit rule and is rejected with a 422 Unprocessable Content error.
-    """
-    twenty_one_colors = [f"DMC Color {i}" for i in range(1, 22)]  # Generates 21 items
+    twenty_one_colors = [f"DMC Color {i}" for i in range(1, 22)]
     payload = {
         "title": "Too Many Colors",
         "designer": "Stitch Wizards",
@@ -179,7 +133,6 @@ def test_create_pattern_invalid_max_colors_violation():
     assert response.status_code == 422
 
 
-# FUNCTIONAL TEST: Checks if listing works and returns 200 OK
 def test_hw6_list_all_patterns_functional():
     seed_payload = {
         "title": "Autumn Leaf",
@@ -194,8 +147,6 @@ def test_hw6_list_all_patterns_functional():
     assert isinstance(response.json(), list)
 
 
-# NFR PERFORMANCE TEST
-# THRESHOLD: The API must complete a batch loop of 10 list requests in under 250ms.
 def test_hw6_list_patterns_load_performance_threshold():
     start_time = time.time()
 
